@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CYBER SLICE // Fruit Ninja</title>
+
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --neon-cyan: #00f0ff;
+            --neon-magenta: #ff00aa;
+            --neon-purple: #b000ff;
+            --neon-green: #00ff88;
+            --neon-orange: #ff6600;
+            --bg-dark: #0a0a0f;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: black;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Orbitron', 'Courier New', sans-serif;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            height: 100vh;
+            width: 100vw;
+            position: fixed;
+            top: 0;
+            left: 0;
+        }
+
+        #webcam-video {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        #game-canvas {
+            display: block;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Overlay container for UI screens */
+        .ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 50;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ui-overlay.active {
+            pointer-events: all;
+        }
+
+        /* Start screen */
+        #start-screen {
+            opacity: 1;
+            transition: opacity 0.5s ease;
+            background: radial-gradient(circle at center, rgba(10,10,20,0.85) 0%, rgba(0,0,0,0.95) 100%);
+            backdrop-filter: blur(5px);
+        }
+
+        #start-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .game-logo {
+            font-size: clamp(2.5rem, 8vw, 5rem);
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 20px var(--neon-cyan), 0 0 40px var(--neon-cyan), 0 0 80px #00aaff;
+            margin-bottom: 10px;
+            animation: logoPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes logoPulse {
+            0%,
+            100% {
+                text-shadow: 0 0 20px var(--neon-cyan), 0 0 40px var(--neon-cyan), 0 0 80px #00aaff;
+            }
+            50% {
+                text-shadow: 0 0 30px var(--neon-cyan), 0 0 60px #00e0ff, 0 0 100px #0099ff;
+            }
+        }
+
+        .subtitle {
+            color: var(--neon-magenta);
+            font-size: clamp(0.8rem, 2vw, 1.2rem);
+            letter-spacing: 4px;
+            margin-bottom: 40px;
+            text-shadow: 0 0 10px var(--neon-magenta);
+        }
+
+        .menu-btn {
+            padding: 14px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            background: transparent;
+            color: var(--neon-cyan);
+            border: 2px solid var(--neon-cyan);
+            border-radius: 6px;
+            cursor: pointer;
+            text-shadow: 0 0 10px var(--neon-cyan);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.3), inset 0 0 20px rgba(0, 240, 255, 0.1);
+            transition: all 0.3s ease;
+            margin: 10px;
+            backdrop-filter: blur(4px);
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .menu-btn:hover {
+            background: rgba(0, 240, 255, 0.15);
+            box-shadow: 0 0 40px rgba(0, 240, 255, 0.6), inset 0 0 30px rgba(0, 240, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        .menu-btn:active {
+            transform: scale(0.95);
+        }
+
+        .difficulty-selector {
+            display: flex;
+            gap: 15px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .diff-btn {
+            padding: 8px 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            letter-spacing: 2px;
+            border: 1px solid var(--neon-purple);
+            color: var(--neon-purple);
+            background: transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            text-shadow: 0 0 8px var(--neon-purple);
+            transition: all 0.2s ease;
+            backdrop-filter: blur(4px);
+        }
+
+        .diff-btn.selected {
+            background: rgba(176, 0, 255, 0.3);
+            box-shadow: 0 0 15px var(--neon-purple);
+        }
+
+        .high-score-text {
+            color: #aaa;
+            font-size: 1rem;
+            letter-spacing: 2px;
+            margin: 20px 0 10px;
+        }
+
+        .sound-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: transparent;
+            border: 1px solid var(--neon-green);
+            color: var(--neon-green);
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow: 0 0 10px var(--neon-green);
+            box-shadow: 0 0 15px rgba(0,255,136,0.3);
+            z-index: 60;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(4px);
+        }
+
+        .sound-toggle.muted {
+            color: #ff3333;
+            border-color: #ff3333;
+            box-shadow: 0 0 15px rgba(255,51,51,0.3);
+            text-shadow: 0 0 10px #ff3333;
+        }
+
+        /* Game over screen (reused) */
+        #game-over-screen {
+            opacity: 0;
+            background: rgba(0, 0, 0, 0.85);
+            transition: opacity 0.5s ease;
+        }
+
+        #game-over-screen.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .game-over-title {
+            font-size: clamp(2.5rem, 8vw, 6rem);
+            font-weight: 900;
+            letter-spacing: 5px;
+            color: var(--neon-magenta);
+            text-shadow: 0 0 30px #ff00aa, 0 0 60px #ff00aa, 0 0 100px #ff0066;
+            animation: glitch 0.3s ease infinite;
+        }
+
+        @keyframes glitch {
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+            20% {
+                transform: translateX(-3px);
+            }
+            40% {
+                transform: translateX(3px);
+            }
+            60% {
+                transform: translateX(-2px);
+            }
+            80% {
+                transform: translateX(2px);
+            }
+        }
+
+        .game-over-score {
+            font-size: 2rem;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 20px var(--neon-cyan);
+            margin-bottom: 15px;
+        }
+
+        .game-over-best {
+            font-size: 1.1rem;
+            color: #ccc;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .menu-btn {
+                padding: 12px 30px;
+                font-size: 1rem;
+                letter-spacing: 2px;
+            }
+            .game-logo {
+                font-size: 2.5rem;
+                letter-spacing: 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <video id="webcam-video" playsinline autoplay muted></video>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Sound toggle always visible -->
+    <button id="sound-toggle" class="sound-toggle" title="Toggle Sound">♪</button>
+
+    <!-- Start screen overlay -->
+    <div id="start-screen" class="ui-overlay active">
+        <div class="game-logo">CYBER SLICE</div>
+        <div class="subtitle">FRUIT NINJA EDITION</div>
+        <div class="difficulty-selector">
+            <button class="diff-btn" data-difficulty="easy">EASY</button>
+            <button class="diff-btn selected" data-difficulty="normal">NORMAL</button>
+            <button class="diff-btn" data-difficulty="hard">HARD</button>
+        </div>
+        <button id="start-btn" class="menu-btn">▶ START GAME</button>
+        <div class="high-score-text" id="menu-high-score">BEST: 0</div>
+        <div style="color:#555; font-size:0.7rem; margin-top:20px; letter-spacing:1px;">
+            ✦ SHOW HAND TO CAMERA & SLICE ✦
+        </div>
+    </div>
+
+    <!-- Game over overlay -->
+    <div id="game-over-screen" class="ui-overlay">
+        <div class="game-over-title">GAME OVER</div>
+        <div class="game-over-score" id="final-score">0</div>
+        <div class="game-over-best" id="best-score">BEST: 0</div>
+        <button id="restart-btn" class="menu-btn">🔄 PLAY AGAIN</button>
+        <button id="menu-btn" class="menu-btn" style="margin-top:10px;">🏠 MAIN MENU</button>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
